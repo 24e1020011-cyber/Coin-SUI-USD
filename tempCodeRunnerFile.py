@@ -126,3 +126,54 @@ plt.plot((1 + backtest_df['strategy_return']).cumprod(), label='AI Strategy', co
 plt.title('So sánh hiệu quả: Chiến thuật AI vs Giữ SUI')
 plt.legend()
 plt.show()
+
+# ==================================================
+# 7. SO SÁNH NHIỀU MÔ HÌNH: RF vs SVM vs XGBoost
+# ==================================================
+from sklearn.svm import SVC
+from xgboost import XGBClassifier
+
+# Khởi tạo DataFrame lưu lợi nhuận chiến thuật
+comparison_df = pd.DataFrame(index=y_test.index)
+comparison_df['Market (SUI)'] = df.loc[y_test.index, 'next_return']
+
+# --- A. Lấy kết quả từ Random Forest đã train ở bước 5 ---
+comparison_df['Strategy_Random Forest'] = comparison_df['Market (SUI)'] * y_pred
+
+# --- B. Định nghĩa và huấn luyện các mô hình còn lại ---
+# Chú ý: Bỏ 'probability=True' ở SVC để tăng tốc độ gấp 5 lần
+new_models = {
+    "SVM": SVC(kernel='rbf', class_weight='balanced', random_state=42),
+    "XGBoost": XGBClassifier(n_estimators=100, learning_rate=0.05, random_state=42)
+}
+
+for name, m in new_models.items():
+    print(f"Đang huấn luyện {name}... Vui lòng đợi.")
+    if name == "XGBoost":
+        # XGBoost yêu cầu nhãn từ 0, 1, 2
+        m.fit(X_train_scaled, y_train + 1)
+        preds = m.predict(X_test_scaled) - 1
+    else:
+        m.fit(X_train_scaled, y_train)
+        preds = m.predict(X_test_scaled)
+    
+    comparison_df[f'Strategy_{name}'] = comparison_df['Market (SUI)'] * preds
+
+# --- C. VẼ BIỂU ĐỒ SO SÁNH ---
+plt.figure(figsize=(14, 7))
+
+# Đường cơ sở Market
+cumulative_market = (1 + comparison_df['Market (SUI)']).cumprod()
+plt.plot(cumulative_market, label='Market (SUI) - Buy & Hold', color='black', alpha=0.3, linestyle='--')
+
+# Vẽ lợi nhuận tích lũy của 3 mô hình
+colors = {'Strategy_Random Forest': 'red', 'Strategy_SVM': 'blue', 'Strategy_XGBoost': 'green'}
+for col in colors.keys():
+    cum_return = (1 + comparison_df[col]).cumprod()
+    plt.plot(cum_return, label=col.replace('Strategy_', 'AI: '), color=colors[col], linewidth=2)
+
+plt.title('So sánh lợi nhuận tích lũy thực tế', fontsize=14)
+plt.ylabel('Giá trị tài sản (Gốc = 1.0)')
+plt.legend()
+plt.grid(True, alpha=0.3)
+plt.show()
